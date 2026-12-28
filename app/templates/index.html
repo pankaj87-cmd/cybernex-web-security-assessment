@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Authorized local security assessment report dashboard">
+  <title>CYBERNEX | Lab Assessment Desk</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">C</span><span>CYBERNEX <small>LAB ASSESSMENT DESK</small></span></a><span class="top-note">LOCAL LAB ONLY / REPORT REVIEW</span></header>
+  <main>
+    <section class="intro"><p class="eyebrow">AUTHORIZED APPLICATION SECURITY / CONTROLLED LAB</p><h1>Review findings.<br><em>Prioritize what matters.</em></h1><p class="lede">Assess pasted response headers or import a ZAP report created separately for your authorized lab. Track results locally and export a remediation-focused PDF.</p></section>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="flash-list">{% for category, message in messages %}<p class="flash {{ category }}" role="status">{{ message }}</p>{% endfor %}</div>{% endif %}{% endwith %}
+    <section class="metrics" aria-label="Assessment summary"><div><span>ASSESSMENTS SAVED</span><strong>{{ history|length }}</strong></div><div><span>LAST REVIEW</span><strong>{% if history %}{{ history[0].created_at[:10] }}{% else %}—{% endif %}</strong></div><div><span>EXECUTION MODE</span><strong class="mode"><i></i> MANUAL / IMPORT</strong></div></section>
+    <section class="work-grid" aria-label="Assessment tools">
+      <form class="tool-panel" method="post" action="{{ url_for('assess_headers') }}">
+        <div class="panel-head"><div><span class="step">01</span><h2>Review response headers</h2></div></div>
+        <label for="header-name">Assessment name</label><input id="header-name" name="assessment_name" maxlength="120" placeholder="e.g. Juice Shop local headers">
+        <label for="header-target">Authorized local target</label><input id="header-target" name="target_url" required placeholder="http://localhost:3000" pattern="https?://(localhost|127\.0\.0\.1|\[?::1\]?)(:\d{1,5})?(/[^?#]*)?" title="Loopback host only, such as http://localhost:3000">
+        <label for="headers">Paste response headers</label><textarea id="headers" name="headers" required maxlength="16384" spellcheck="false" placeholder="Content-Security-Policy: default-src 'self'&#10;X-Content-Type-Options: nosniff"></textarea>
+        <div class="input-meta"><span>Bounded input · no requests are sent</span><span id="char-count">0 / 16,384</span></div>
+        <label class="authorization"><input type="checkbox" name="authorized" value="yes" required><span>I am authorized to review this local lab target.</span></label>
+        <button class="primary-button" type="submit"><span>Save header assessment</span><span aria-hidden="true">↗</span></button>
+      </form>
+      <form class="tool-panel import-panel" method="post" action="{{ url_for('import_zap') }}" enctype="multipart/form-data">
+        <div class="panel-head"><div><span class="step">02</span><h2>Import ZAP report</h2></div><span class="format-tag">JSON / XML</span></div>
+        <label for="zap-name">Assessment name</label><input id="zap-name" name="assessment_name" maxlength="120" placeholder="e.g. Juice Shop baseline review">
+        <label for="zap-target">Authorized local target</label><input id="zap-target" name="target_url" required placeholder="http://localhost:3000" pattern="https?://(localhost|127\.0\.0\.1|\[?::1\]?)(:\d{1,5})?(/[^?#]*)?" title="Loopback host only, such as http://localhost:3000">
+        <label for="report">ZAP report export</label><input class="file-input" id="report" name="report" type="file" accept=".json,.xml,application/json,text/xml,application/xml" required>
+        <p class="upload-note">Up to 2 MB. The dashboard imports an existing export; it does not start ZAP, crawl, or scan the target.</p>
+        <label class="authorization"><input type="checkbox" name="authorized" value="yes" required><span>I am authorized to assess this local lab target.</span></label>
+        <button class="primary-button" type="submit"><span>Import and prioritize</span><span aria-hidden="true">↗</span></button>
+      </form>
+    </section>
+    {% if selected %}
+    <section class="results" aria-live="polite">
+      <div class="results-head"><div><p class="eyebrow">SELECTED ASSESSMENT / #{{ selected.id }}</p><h2>{{ selected.assessment_name }}</h2><p class="subline">{{ selected.target_url }} · {{ selected.source }}</p></div><div class="risk-summary risk-{{ selected.risk_level|lower }}"><span class="score">{{ selected.score }}<small>/100</small></span><span>{{ selected.risk_level }} risk</span></div></div>
+      <div class="result-toolbar"><span>{{ selected.findings|length }} findings · risk points capped at 100</span><a class="download-button" href="{{ url_for('download_pdf', assessment_id=selected.id) }}" aria-label="Download PDF report">↓ Download PDF</a></div>
+      {% if selected.findings %}<div class="finding-list">{% for finding in selected.findings %}<article class="finding"><div class="finding-priority"><span class="severity severity-{{ finding.severity|lower }}">{{ finding.severity }}</span><span>{{ finding.points }} PTS</span></div><div class="finding-copy"><h3>{{ finding.title }}</h3>{% if finding.url %}<p class="finding-url">{{ finding.url }}{% if finding.parameter %} · parameter {{ finding.parameter }}{% endif %}</p>{% endif %}<p>{{ finding.evidence or finding.description }}</p><p class="remediation"><strong>REMEDIATION</strong> {{ finding.solution or finding.remediation }}</p></div></article>{% endfor %}</div>{% else %}<p class="clean-state">No findings were present in this assessment.</p>{% endif %}
+      <p class="report-footnote">Risk scores are prioritization aids, not exploitability or compliance claims. Imported report content is user-supplied.</p>
+    </section>
+    {% endif %}
+    <section class="history-section"><div class="section-heading"><div><p class="eyebrow">LOCAL SQLITE / ASSESSMENT HISTORY</p><h2>Recent reviews</h2></div><span>{{ history|length }} stored</span></div>
+      {% if history %}<div class="history-table-wrap"><table class="history-table"><thead><tr><th>Assessment</th><th>Target scope</th><th>Source</th><th>Risk</th><th>Saved</th><th></th></tr></thead><tbody>{% for item in history %}<tr><td><a href="{{ url_for('dashboard', assessment=item.id) }}">{{ item.assessment_name }}</a><small>{{ item.findings|length }} findings</small></td><td>{{ item.target_url }}</td><td>{{ item.source }}</td><td><span class="severity severity-{{ item.risk_level|lower }}">{{ item.risk_level }}</span> <span class="table-score">{{ item.score }}</span></td><td>{{ item.created_at[:10] }}</td><td><a class="pdf-link" href="{{ url_for('download_pdf', assessment_id=item.id) }}" aria-label="Download PDF for {{ item.assessment_name }}">PDF ↓</a></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty-history">No assessments saved yet. Start with a local Juice Shop header review or import a ZAP report from your lab.</p>{% endif %}
+    </section>
+    <aside class="boundary-note"><span class="live-dot"></span><p><strong>Scope boundary</strong> Target URLs are restricted to loopback addresses and stored as assessment metadata only. This application never connects to targets. Only import reports from systems you are authorized to assess.</p></aside>
+  </main>
+  <footer><span>CYBERNEX / EDUCATIONAL LAB PROJECT</span><span>LOCAL TARGETS · AUTHORIZED DATA · NO APP-DRIVEN SCANNING</span></footer>
+  <script>
+    const headerField = document.querySelector('#headers');
+    const counter = document.querySelector('#char-count');
+    function updateCount() { counter.textContent = `${headerField.value.length.toLocaleString()} / 16,384`; }
+    headerField.addEventListener('input', updateCount);
+    updateCount();
+  </script>
+</body>
+</html>
