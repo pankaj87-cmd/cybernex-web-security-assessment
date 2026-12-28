@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OWASPZAPReport>
+  <site>
+    <alerts>
+      <alertitem>
+        <alert>Medium security header fixture</alert>
+        <riskdesc>Medium (2)</riskdesc>
+        <desc>Example imported configuration finding.</desc>
+        <solution>Configure the recommended response header.</solution>
+        <instances>
+          <instance>
+            <uri>http://localhost:3000/account?session=private</uri>
+            <param>response-header</param>
+            <evidence>Header not present</evidence>
+          </instance>
+        </instances>
+      </alertitem>
+    </alerts>
+  </site>
+</OWASPZAPReport>
